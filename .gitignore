@@ -1,0 +1,15 @@
+# Build artifacts
+build/
+cmake-build-*/
+*.o
+*.d
+
+# IDE files
+.idea/
+.vscode/
+.DS_Store
+
+# Course instruction materials (not part of the project)
+*.pdf
+phase_1.txt
+attach.txt
