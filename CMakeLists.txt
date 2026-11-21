@@ -13,6 +13,7 @@ add_compile_options(-Wall -Wextra)
 
 add_executable(bminor
     src/main.cpp
+    src/token.cpp
 )
 
 target_include_directories(bminor PRIVATE include)
