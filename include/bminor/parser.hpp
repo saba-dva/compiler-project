@@ -36,6 +36,10 @@ private:
     const Token& expect(TokenType type, const std::string& what);
     void report(const SourceLocation& where, const std::string& message);
 
+    // Panic-mode recovery: discard tokens until a synchronization point
+    // (';' consumed, '}' or a statement/declaration start left in place).
+    void synchronize();
+
     // -- grammar -------------------------------------------------------------
     std::unique_ptr<Decl> parseDeclaration();
     std::unique_ptr<VarDecl> parseVarDeclRest(const Token& name);
@@ -48,6 +52,7 @@ private:
     std::unique_ptr<Stmt> parseForInitializer();
 
     std::unique_ptr<Expr> parseExpression();
+    std::unique_ptr<Expr> parseAssignment();
     std::unique_ptr<Expr> parseLogicalOr();
     std::unique_ptr<Expr> parseLogicalAnd();
     std::unique_ptr<Expr> parseEquality();

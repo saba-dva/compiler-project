@@ -1,0 +1,5 @@
+: : : 123 $$$
+// the parser must skip the garbage above and still parse this function:
+good : function integer () = {
+    return 42;
+}

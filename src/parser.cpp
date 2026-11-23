@@ -95,12 +95,40 @@ void Parser::report(const SourceLocation& where, const std::string& message) {
     diagnostics_.push_back({where, message});
 }
 
+void Parser::synchronize() {
+    while (!isAtEnd()) {
+        if (peek().type == TokenType::Semicolon) {
+            advance(); // the ';' ends the broken statement
+            return;
+        }
+        if (peek().type == TokenType::RightBrace) return; // end of a block
+        // A plausible top-level declaration starts here ("name : ...").
+        if (peek().type == TokenType::Identifier && peek(1).type == TokenType::Colon) return;
+        switch (peek().type) {
+            case TokenType::KeywordIf:
+            case TokenType::KeywordWhile:
+            case TokenType::KeywordFor:
+            case TokenType::KeywordPrint:
+            case TokenType::KeywordReturn:
+                return; // a fresh statement starts here
+            default:
+                advance();
+        }
+    }
+}
+
 std::unique_ptr<Program> Parser::parseProgram() {
     auto program = std::make_unique<Program>();
     while (!isAtEnd()) {
         if (match(TokenType::Semicolon)) continue; // tolerate stray ';'
         auto decl = parseDeclaration();
-        if (decl) program->decls.push_back(std::move(decl));
+        if (decl) {
+            program->decls.push_back(std::move(decl));
+        } else {
+            // Unsalvageable: skip to the next plausible declaration and
+            // keep parsing the rest of the file.
+            synchronize();
+        }
     }
     return program;
 }
@@ -312,7 +340,22 @@ BlockPtr Parser::parseBlock() {
 }
 
 std::unique_ptr<Expr> Parser::parseExpression() {
-    return parseLogicalOr();
+    return parseAssignment();
+}
+
+std::unique_ptr<Expr> Parser::parseAssignment() {
+    auto target = parseLogicalOr();
+    if (!target) return nullptr;
+    if (match(TokenType::Equal)) {
+        auto assign = std::make_unique<AssignExpr>();
+        assign->location = target->location;
+        assign->target = std::move(target);
+        // Right-associative: a = b = c parses as a = (b = c).
+        assign->value = parseAssignment();
+        if (!assign->value) return nullptr;
+        return assign;
+    }
+    return target;
 }
 
 std::unique_ptr<Expr> Parser::parseLogicalOr() {
@@ -462,6 +505,23 @@ std::unique_ptr<Expr> Parser::parseUnary() {
         expr->location = tokens_[index_ - 1].location;
         expr->op = UnaryOp::Negate;
         expr->operand = parseUnary();
+        if (!expr->operand) return nullptr;
+        return expr;
+    }
+    if (match(TokenType::PlusPlus)) {
+        auto expr = std::make_unique<UnaryExpr>();
+        expr->location = tokens_[index_ - 1].location;
+        expr->op = UnaryOp::PreIncrement;
+        expr->operand = parseUnary();
+        if (!expr->operand) return nullptr;
+        return expr;
+    }
+    if (match(TokenType::MinusMinus)) {
+        auto expr = std::make_unique<UnaryExpr>();
+        expr->location = tokens_[index_ - 1].location;
+        expr->op = UnaryOp::PreDecrement;
+        expr->operand = parseUnary();
+        if (!expr->operand) return nullptr;
         return expr;
     }
     return parsePostfix();
@@ -490,6 +550,18 @@ std::unique_ptr<Expr> Parser::parsePostfix() {
             }
             expect(TokenType::RightParen, "')' after the argument list");
             expr = std::move(call);
+        } else if (match(TokenType::PlusPlus)) {
+            auto unary = std::make_unique<UnaryExpr>();
+            unary->location = expr->location;
+            unary->op = UnaryOp::PostIncrement;
+            unary->operand = std::move(expr);
+            expr = std::move(unary);
+        } else if (match(TokenType::MinusMinus)) {
+            auto unary = std::make_unique<UnaryExpr>();
+            unary->location = expr->location;
+            unary->op = UnaryOp::PostDecrement;
+            unary->operand = std::move(expr);
+            expr = std::move(unary);
         } else {
             break;
         }
@@ -541,6 +613,40 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
     if (match(TokenType::LeftParen)) {
         auto expr = parseExpression();
         expect(TokenType::RightParen, "')' after parenthesized expression");
+        return expr;
+    }
+    if (match(TokenType::LeftBrace)) {
+        // Array literal: { e1, e2, ... }
+        auto expr = std::make_unique<ArrayLiteral>();
+        expr->location = tokens_[index_ - 1].location;
+        if (!check(TokenType::RightBrace)) {
+            do {
+                auto element = parseExpression();
+                if (!element) return nullptr;
+                expr->elements.push_back(std::move(element));
+            } while (match(TokenType::Comma));
+        }
+        expect(TokenType::RightBrace, "'}' after array literal");
+        return expr;
+    }
+    if (match(TokenType::LeftBracket)) {
+        // Array constructor: [ n ] e
+        auto expr = std::make_unique<NewArrayExpr>();
+        expr->location = tokens_[index_ - 1].location;
+        const Token& size = expect(TokenType::IntegerLiteral, "the array size");
+        if (size.type == TokenType::IntegerLiteral) {
+            auto literal = std::make_unique<IntLiteral>();
+            literal->location = size.location;
+            literal->isHex = size.lexeme.size() > 1 && size.lexeme[1] == 'x';
+            if (!integerValue(size.lexeme, literal->value)) {
+                report(size.location, "integer literal '" + size.lexeme + "' is out of range");
+                return nullptr;
+            }
+            expr->size = std::move(literal);
+        }
+        expect(TokenType::RightBracket, "']' after the array size");
+        expr->fillValue = parseExpression();
+        if (!expr->fillValue) return nullptr;
         return expr;
     }
 

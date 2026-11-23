@@ -1,0 +1,5 @@
+main : function void () = {
+    if (x > 1 {
+        print "oops\n";
+    }
+}

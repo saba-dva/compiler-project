@@ -1,0 +1,13 @@
+// Precedence and associativity of every expression form.
+x : integer = 1 + 2 * 3 - 4 / 2 % 3;
+y : boolean = !false && x > 0 || x == 1;
+z : integer = (1 + 2) * 3;
+a : integer = b = c = 5;      // right-associative assignment
+p : boolean = q < r <= s > t >= u == v != w;
+i : integer = 0;
+post : integer = i++ + --j;
+neg : integer = -x * -y;
+idx : integer = m[2][3] + f(1, 2)(3);
+lit : array [] integer = {1, 2, {3, 4}};
+new : array [3] integer = [3] 7;
+paren : integer = (x);
