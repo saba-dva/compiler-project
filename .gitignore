@@ -13,3 +13,9 @@ cmake-build-*/
 *.pdf
 phase_1.txt
 attach.txt
+
+# LaTeX build artifacts
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc

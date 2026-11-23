@@ -1,0 +1,204 @@
+% !TeX program = xelatex
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xepersian}
+\settextfont{Vazirmatn}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    frame=single,
+    breaklines=true,
+    showstringspaces=false
+}
+
+\title{بخش جلویی کامپایلر \lr{B-Minor}\\
+\large فاز اول: تحلیل لغوی، تحلیل نحوی و رنگ‌آمیزی نحوی}
+\author{\lr{saba-dva}}
+\date{پاییز ۱۴۰۵}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+\section{مقدمه}
+
+این سند طراحی و پیاده‌سازی فاز اول بخش جلویی کامپایلر زبان
+\lr{B-Minor} را توصیف می‌کند: \emph{تحلیل‌گر لغوی}، \emph{تحلیل‌گر نحوی}
+و رنگ‌آمیز نحویِ آگاه از \lr{AST}. سیستم از خط لوله کلاسیک بخش جلویی
+کامپایلر پیروی می‌کند:
+
+\begin{center}
+\lr{source code → tokens → AST → highlighted output (ANSI / HTML)}
+\end{center}
+
+پیاده‌سازی با \lr{C++17} و \lr{CMake} انجام شده است. ساختار مخزن نیز
+آینه‌ی همین خط لوله است: هر مؤلفه در واحد ترجمه‌ی خودش زیر
+\lr{src/} و سرآیند آن زیر \lr{include/bminor/} قرار دارد تا مؤلفه‌ها
+بتوانند مستقل از هم توسعه و آزمون شوند.
+
+\section{مشخصات واژگانی}
+
+تحلیل‌گر لغوی تنها مرحله‌ای است که مبنایش به‌طور کامل بر نظریه‌ی زبان‌های
+منظم استوار است: هر دسته‌ی توکن با یک عبارت منظم توصیف می‌شود و اجتماع
+آن‌ها زبانی منظم می‌سازد. پیاده‌سازی، یک اسکنرِ دست‌نویس است که رفتاری
+همانند یک ماشین متناهیِ قطعی (\lr{DFA}) دارد: یک واحد پیش‌نگاه تصمیم
+گذار بین حالت‌ها را تعیین می‌کند. در این بخش تعاریف منظم و دو قاعده‌ی
+رفع ابهامی که در موقعیت‌های چندمعنایی ورودی لازم می‌شوند، مستند شده‌اند.
+
+\subsection{تعاریف منظم دسته‌های توکن}
+
+جدول~\ref{tab:tokens} برای هر دسته‌ی توکن زبان \lr{B-Minor} یک عبارت
+منظم مشخص می‌کند. فضاهای سفید (فاصله، تب، \lr{\textbackslash r} و
+\lr{\textbackslash n}) بین توکن‌ها نادیده گرفته می‌شوند و خودشان توکن
+تولید نمی‌کنند.
+
+\begin{table}[h]
+\centering
+\begin{LTR}
+\begin{tabular}{lll}
+\toprule
+دسته & تعریف منظم & مثال\\
+\midrule
+\lr{identifier} & \lr{[A-Za-z\_][A-Za-z0-9\_]*} & \lr{fib\_2}\\
+عدد صحیح دهدهی & \lr{0 | [1-9][0-9]*} & \lr{42}\\
+عدد صحیح شانزده‌دهی & \lr{0[xX][0-9A-Fa-f]+} & \lr{0xDEAD}\\
+رشته & \lr{" (escape | [\^{}\textbackslash"\textbackslash n])* "} & \lr{"hi\textbackslash n"}\\
+کاراکتر & \lr{' (escape | [\^{}'\textbackslash\textbackslash n]) '} & \lr{'a'}\\
+توضیح خطی & \lr{// [\^{}\textbackslash n]*} & \lr{// note}\\
+توضیح بلوکی & \lr{/* ( [\^{}*] | * [\^{}/] )* */} & \lr{/* x */}\\
+کلیدواژه & یکی از ۱۵ املای ثابت (جدول~\ref{tab:keywords}) & \lr{return}\\
+عملگر & جدول~\ref{tab:operators} & \lr{<=}\\
+جداکننده & \lr{; : , ( ) [ ] \{ \}} & \lr{\{}\\
+\bottomrule
+\end{tabular}
+\end{LTR}
+\caption{تعاریف منظم دسته‌های توکن \lr{B-Minor}.}
+\label{tab:tokens}
+\end{table}
+
+دنباله‌های گریز مجاز درون رشته‌ها و کاراکترها عبارت‌اند از
+\lr{\textbackslash n}، \lr{\textbackslash t}، \lr{\textbackslash r}،
+\lr{\textbackslash\textbackslash}، \lr{\textbackslash"}،
+\lr{\textbackslash'}، \lr{\textbackslash 0} و
+\lr{\textbackslash x$HH$} (دو رقم شانزده‌دهی).
+
+\begin{table}[h]
+\centering
+\begin{LTR}
+\begin{tabular}{l}
+\toprule
+\lr{array boolean char else false for function if integer}\\
+\lr{print return string true void while}\\
+\bottomrule
+\end{tabular}
+\end{LTR}
+\caption{کلیدواژه‌های \lr{B-Minor}.}
+\label{tab:keywords}
+\end{table}
+
+\begin{table}[h]
+\centering
+\begin{LTR}
+\begin{tabular}{ll}
+\toprule
+طول لکسم & عملگرها\\
+\midrule
+دو نویسه & \lr{<= >= == != \&\& || ++ --}\\
+یک نویسه & \lr{+ - * / \% < > = !}\\
+\bottomrule
+\end{tabular}
+\end{LTR}
+\caption{عملگرهای \lr{B-Minor} گروه‌بندی‌شده بر اساس طول لکسم.}
+\label{tab:operators}
+\end{table}
+
+\subsection{طولانی‌ترین تطبیق (\lr{Maximal Munch})}
+
+وقتی چند قاعده بتوانند از موقعیت فعلی ورودی تطبیق کنند، اسکنر همیشه
+\emph{طولانی‌ترین} لکسم ممکن را برمی‌گزیند:
+
+\begin{itemize}
+    \item ورودی \lr{a<=b} به توکن‌های \lr{IDENT(a)}، \lr{OP(<=)} و
+          \lr{IDENT(b)} تجزیه می‌شود --- هرگز به دو توکن
+          \lr{<} و \lr{=} شکسته نمی‌شود. در اسکنر این موضوع با بررسی
+          کاراکتر \lr{=} پس از خواندن \lr{<}، \lr{>}، \lr{=} و
+          \lr{!} پیاده‌سازی شده است.
+    \item ورودی \lr{123abc} به \lr{INT(123)} و سپس \lr{IDENT(abc)}
+          تجزیه می‌شود: قاعده‌ی عدد نزدیک اولین غیررقم متوقف می‌شود و
+          قاعده‌ی شناسه از همان‌جا ادامه می‌دهد.
+    \item ورودی \lr{x2} یک شناسه‌ی واحد است، نه یک شناسه به‌اضافه‌ی یک
+          عدد، چون ستاره‌ی \lr{[A-Za-z0-9\_]*} همچنان تطبیق می‌دهد.
+\end{itemize}
+
+\subsection{اولویت کلیدواژه بر شناسه}
+
+کلیدواژه‌ها و شناسه‌ها شکل منظمِ یکسانی دارند؛ بنابراین اسکنر پس از
+تطبیق دادن یک لکسمِ شناسه‌مانند، آن را در جدول ثابت کلیدواژه‌ها جست‌وجو
+می‌کند. اگر جست‌وجو موفق باشد توکن با نوع کلیدواژه گزارش می‌شود و در
+غیر این صورت شناسه است. به همین دلیل \lr{return} همیشه
+\lr{KEYWORD(return)} است و هرگز \lr{IDENT(return)} نیست، در حالی که
+\lr{return\_value} و \lr{returnx} شناسه‌های معمولی‌اند.
+
+\subsection{مدیریت خطا در تحلیل لغوی}
+
+تحلیل‌گر لغوی هرگز روی ورودی نامعتبر متوقف نمی‌شود. سیاست خطای آن
+چنین است:
+
+\begin{itemize}
+    \item \emph{کاراکتر ناشناخته} (مثل \lr{@}) یک توکن
+          \lr{INVALID} با موقعیت دقیق در کد منبع تولید می‌کند و تحلیل
+          از نویسه‌ی بعدی ادامه می‌یابد.
+    \item \emph{رشته‌ی بسته‌نشده} (کوتیشنی که تا پایان خط بسته نشود) یک
+          توکن \lr{INVALID} تولید می‌کند؛ اسکنر از خط بعد از سر گرفته
+          می‌شود تا بقیه‌ی فایل سالم بماند.
+    \item \emph{توضیح بلوکی بسته‌نشده} (نبودن \lr{*/} تا انتهای فایل) یک
+          توکن \lr{INVALID} روی باقی‌مانده‌ی ورودی تولید می‌کند.
+    \item \emph{دنباله‌ی گریز بدشکل} (حرف ناشناخته یا
+          \lr{\textbackslash x} بدون دو رقم شانزده‌دهی) به‌صورت
+          \lr{INVALID} گزارش می‌شود.
+\end{itemize}
+
+در همه‌ی این حالت‌ها خطا از طریق یک پیام تشخیصی متصل به توکن گزارش
+می‌شود و اسکنر به کار خود ادامه می‌دهد؛ یعنی یک نویسه‌ی بد نمی‌تواند
+خطاهای بقیه‌ی فایل را پنهان کند.
+
+\subsection{مثال}
+
+برای ورودی زیر
+
+\begin{LTR}
+\begin{lstlisting}
+if (x <= 10) print "done\n"; // check
+\end{lstlisting}
+\end{LTR}
+
+جریان توکن حاصل (با موقعیت‌های خلاصه‌شده) چنین است:
+
+\begin{LTR}
+\begin{lstlisting}
+KW(if)        '('
+IDENT(x)      INT(10)  with OP(<=) between them
+OP(<=)        ')'
+KW(print)     STRING("done\n")  ';'
+COMMENT(// check)
+EOF
+\end{lstlisting}
+\end{LTR}
+
+دقت کنید که \lr{<=} یک توکن واحد است (طولانی‌ترین تطبیق) و
+\lr{if} کلیدواژه است، در حالی که \lr{ifx} شناسه حساب می‌شود (اولویت).
+
+% ---------------------------------------------------------------------------
+% فصل گرامر همراه با پیاده‌سازی تحلیل‌گر نحوی در نسخه‌ی بعدی افزوده می‌شود.
+% ---------------------------------------------------------------------------
+
+\end{document}
