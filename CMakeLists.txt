@@ -17,6 +17,7 @@ add_executable(bminor
     src/lexer.cpp
     src/ast.cpp
     src/parser.cpp
+    src/highlighter.cpp
 )
 
 target_include_directories(bminor PRIVATE include)

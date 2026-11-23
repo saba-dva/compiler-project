@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "bminor/highlighter.hpp"
 #include "bminor/lexer.hpp"
 #include "bminor/parser.hpp"
 
@@ -64,24 +65,46 @@ int runParse(const std::string& path) {
     return (errors == 0 && parser.diagnostics().empty()) ? 0 : 1;
 }
 
+// Runs the pipeline up to the AST and highlights the original source.
+int runHighlight(const std::string& path) {
+    std::string source;
+    if (!readFile(path, source)) return 1;
+
+    Lexer lexer(source, path);
+    std::vector<Token> tokens = lexer.tokenizeAll();
+    int errors = reportLexerErrors(tokens);
+
+    Parser parser(tokens, path);
+    auto program = parser.parseProgram();
+    for (const Diagnostic& d : parser.diagnostics()) {
+        std::cerr << d.location << ": syntax error: " << d.message << "\n";
+    }
+
+    Highlighter highlighter(tokens, program.get());
+    std::cout << highlighter.toANSI(source);
+    return (errors == 0 && parser.diagnostics().empty()) ? 0 : 1;
+}
+
 void printUsage(std::ostream& os) {
-    os << "usage: bminor <command> <file.bminor>\n"
+    os << "usage: bminor <command> ...\n"
        << "commands:\n"
-       << "  lex       print the token stream\n"
-       << "  parse     print the abstract syntax tree\n";
+       << "  bminor lex <file.bminor>            print the token stream\n"
+       << "  bminor parse <file.bminor>          print the abstract syntax tree\n"
+       << "  bminor highlight <file.bminor>      print ANSI-highlighted source\n";
 }
 
 } // namespace
 
 int main(int argc, char* argv[]) {
-    if (argc != 3) {
+    if (argc < 3) {
         printUsage(std::cerr);
         return 1;
     }
 
     std::string command = argv[1];
-    if (command == "lex") return runLex(argv[2]);
-    if (command == "parse") return runParse(argv[2]);
+    if (command == "lex" && argc == 3) return runLex(argv[2]);
+    if (command == "parse" && argc == 3) return runParse(argv[2]);
+    if (command == "highlight" && argc == 3) return runHighlight(argv[2]);
 
     printUsage(std::cerr);
     return 1;
