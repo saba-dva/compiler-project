@@ -1,0 +1,7 @@
+// Line and block comments, including one that spans several lines.
+// this whole line is a comment
+/* a block comment
+   spanning multiple
+   lines */
+x /* inline */ : /* another */ integer; // trailing comment
+/* comment containing // and "quotes" and 'chars' */

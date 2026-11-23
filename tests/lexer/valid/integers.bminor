@@ -1,0 +1,8 @@
+// Integer literals: decimal and hexadecimal.
+0
+1
+42
+007
+0x0
+0xDEADBEEF
+0x1f

@@ -1,0 +1,9 @@
+// All operators, including the two-character forms that exercise longest match.
+a + b - c * d / e % f
+x < y <= z > w >= v
+p == q != r
+m = n
+b1 && b2 || !b3
+i++ j-- ++k --l
+a <= b == c
+;

@@ -1,0 +1,7 @@
+// String and character literals with escape sequences.
+s: string = "hello, world";
+t: string = "quote: \" backslash: \\ newline: \n hex: \x41";
+c: char = 'a';
+nl: char = '\n';
+hx: char = '\x48';
+empty: string = "";
