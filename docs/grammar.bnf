@@ -1,0 +1,41 @@
+# B-Minor grammar (EBNF), as accepted by this implementation.
+# Notation: ::= definition, | alternative, [ x ] optional, { x } repetition.
+# Terminals are quoted.
+
+program        ::= { declaration }
+declaration    ::= var_decl | func_decl
+var_decl       ::= identifier ":" type [ "=" expr ] ";"
+func_decl      ::= identifier ":" "function" type
+                   "(" [ formal { "," formal } ] ")" "=" block
+formal         ::= identifier ":" type
+type           ::= "array" "[" [ integer ] "]" type
+                 | "boolean" | "char" | "integer" | "string" | "void"
+
+stmt           ::= block
+                 | var_decl
+                 | "print" expr_list ";"
+                 | "return" [ expr ] ";"
+                 | "if" "(" expr ")" stmt [ "else" stmt ]
+                 | "while" "(" expr ")" stmt
+                 | "for" "(" for_init ";" [ expr ] ";" [ expr ] ")" stmt
+                 | expr ";"
+for_init       ::= [ var_decl | expr ]
+block          ::= "{" { stmt } "}"
+expr_list      ::= [ expr { "," expr } ]
+
+# expressions, in increasing binding strength
+expr           ::= assignment
+assignment     ::= logical_or [ "=" assignment ]
+logical_or     ::= logical_and { "||" logical_and }
+logical_and    ::= equality { "&&" equality }
+equality       ::= relational { ("==" | "!=") relational }
+relational     ::= additive { ("<" | "<=" | ">" | ">=") additive }
+additive       ::= multiplicative { ("+" | "-") multiplicative }
+multiplicative ::= unary { ("*" | "/" | "%") unary }
+unary          ::= ("!" | "-" | "++" | "--") unary | postfix
+postfix        ::= primary { "[" expr "]" | "(" [ args ] ")" | "++" | "--" }
+primary        ::= identifier | integer | string | char | "true" | "false"
+                 | "(" expr ")"
+                 | "{" [ expr { "," expr } ] "}"
+                 | "[" integer "]" expr
+args           ::= expr { "," expr }

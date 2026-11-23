@@ -197,8 +197,116 @@ EOF
 دقت کنید که \lr{<=} یک توکن واحد است (طولانی‌ترین تطبیق) و
 \lr{if} کلیدواژه است، در حالی که \lr{ifx} شناسه حساب می‌شود (اولویت).
 
+\section{گرامر \lr{B-Minor} در قالب \lr{EBNF}}
+
+در این فصل گرامر کامل زیرزبانِ پذیرفته‌شده توسط سیستم آمده است. نمادگذاری
+\lr{EBNF} است: \lr{::=} تعریف، \lr{|} جایگزین،
+\lr{[~x~]} اختیاری بودن و \lr{\{~x~\}} تکرار صفر یا بیشتر را نشان می‌دهد.
+پایانه‌ها داخل کوتیشن و غیرپایانه‌ها با حروف کوچک نوشته شده‌اند. نسخه‌ی
+متنی همین گرامر در فایل \lr{docs/grammar.bnf} مخزن نیز موجود است.
+
+\subsection{گرامر}
+
+\begin{LTR}
+\begin{lstlisting}
+program        ::= { declaration }
+declaration    ::= var_decl | func_decl
+var_decl       ::= identifier ":" type [ "=" expr ] ";"
+func_decl      ::= identifier ":" "function" type
+                   "(" [ formal { "," formal } ] ")" "=" block
+formal         ::= identifier ":" type
+type           ::= "array" "[" [ integer ] "]" type
+                 | "boolean" | "char" | "integer" | "string" | "void"
+
+stmt           ::= block
+                 | var_decl
+                 | "print" expr_list ";"
+                 | "return" [ expr ] ";"
+                 | "if" "(" expr ")" stmt [ "else" stmt ]
+                 | "while" "(" expr ")" stmt
+                 | "for" "(" for_init ";" [ expr ] ";" [ expr ] ")" stmt
+                 | expr ";"
+for_init       ::= [ var_decl | expr ]          (* both followed by ";" *)
+block          ::= "{" { stmt } "}"
+expr_list      ::= [ expr { "," expr } ]
+
+(* expressions, in increasing binding strength *)
+expr           ::= assignment
+assignment     ::= logical_or [ "=" assignment ]        (* right-assoc *)
+logical_or     ::= logical_and { "||" logical_and }
+logical_and    ::= equality { "&&" equality }
+equality       ::= relational { ("==" | "!=") relational }
+relational     ::= additive { ("<" | "<=" | ">" | ">=") additive }
+additive       ::= multiplicative { ("+" | "-") multiplicative }
+multiplicative ::= unary { ("*" | "/" | "%") unary }
+unary          ::= ("!" | "-" | "++" | "--") unary | postfix
+postfix        ::= primary { "[" expr "]"
+                           | "(" [ expr { "," expr } ] ")"
+                           | "++" | "--" }
+primary        ::= identifier | integer | string | char | "true" | "false"
+                 | "(" expr ")"
+                 | "{" [ expr { "," expr } ] "}"     (* array literal *)
+                 | "[" integer "]" expr              (* array constructor *)
+\end{lstlisting}
+\end{LTR}
+
+\subsection{بررسی بازگشت چپ}
+
+تحلیل‌گر بازگشتی نزولی نمی‌تواند بازگشت چپ را مدیریت کند؛ بنابراین گرامر
+قاعده‌به‌قاعده بررسی شد. تنها قواعدی که به‌طور طبیعی بازگشت چپ دارند
+قواعد عبارت‌ها هستند (مثل
+\lr{expr ::= expr + term})؛ در گرامر بالا این قواعد به شکل استاندارد
+تکرار نوشته شده‌اند، مثلاً
+\lr{additive ::= multiplicative \{ ("+" | "-") multiplicative \}}
+که همان زبان (و همان شرکت‌پذیری چپ) را بدون بازگشت بیان می‌کند. با این
+تبدیل، هیچ قاعده‌ای بازگشت چپ ندارد و گرامر مستقیماً به‌صورت
+تحلیل‌گر بازگشتی نزولی قابل پیاده‌سازی است.
+
+\subsection{سازگاری \lr{LL(1)}: مجموعه‌های \lr{FIRST} و \lr{FOLLOW}}
+
+تحلیل‌گر از نوع بازگشتی نزولی (\lr{LL}) با یک توکن پیش‌نگاه است.
+جدول~\ref{tab:firstfollow} مجموعه‌های \lr{FIRST} و \lr{FOLLOW}
+غیرپایانه‌هایی را نشان می‌دهد که انتخاب در آن‌ها بدیهی نیست؛ در بقیه‌ی
+مواضع توکن بعدی یکتا تولید را مشخص می‌کند.
+
+\begin{table}[h]
+\centering
+\begin{LTR}
+\begin{tabular}{lll}
+\toprule
+غیرپایانه & \lr{FIRST} & \lr{FOLLOW}\\
+\midrule
+\lr{declaration} & \lr{identifier} & \lr{EOF}\\
+\lr{type} & \lr{array boolean char integer string void} & \lr{identifier}\\
+\lr{stmt} & \lr{\{ identifier print return if while for}\\
+          & \lr{integer string char true false ( [ } & \lr{\} else EOF}\\
+\lr{for\_init} & \lr{FIRST(expr)} $\cup$ \lr{identifier} $\cup$ \lr{;} & \lr{;}\\
+\lr{primary} & \lr{identifier integer string char true false ( \{ [ } & ---\\
+\bottomrule
+\end{tabular}
+\end{LTR}
+\caption{مجموعه‌های \lr{FIRST/FOLLOW} برای غیرپایانه‌های حساس.}
+\label{tab:firstfollow}
+\end{table}
+
+دو نکته شایان توجه است:
+
+\begin{enumerate}
+    \item \emph{گزاره در برابر عبارت:} گزاره‌ای که با شناسه آغاز می‌شود
+          بین \lr{var\_decl} (یعنی \lr{x : integer;}) و
+          \lr{expr ;} (یعنی \lr{x = 1;}) مبهم است. این ابهام با دو توکن
+          پیش‌نگاه حل می‌شود: اگر توکن پس از شناسه دونقطه باشد، اعلان
+          متغیر است. پس تحلیل‌گر دقیقاً در همین یک نقطه به
+          \lr{LL(2)} نیاز دارد و در بقیه‌ی مواضع یک توکن کافی است.
+    \item \emph{\lr{else} معلق:} در
+          \lr{if (a) if (b) x; else y;} شرط \lr{else} به نزدیک‌ترین
+          \lr{if} می‌چسبد؛ این حل استاندارد است و از پیاده‌سازی
+          بازگشتی نزولی به‌طور طبیعی به دست می‌آید.
+\end{enumerate}
+
 % ---------------------------------------------------------------------------
-% فصل گرامر همراه با پیاده‌سازی تحلیل‌گر نحوی در نسخه‌ی بعدی افزوده می‌شود.
+% فصل‌های طراحی تحلیل‌گر نحوی، رنگ‌آمیزی نحوی و قالب‌های خروجی در نسخه‌های بعدی
+% افزوده می‌شوند.
 % ---------------------------------------------------------------------------
 
 \end{document}
