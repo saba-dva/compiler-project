@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "bminor/lexer.hpp"
+#include "bminor/parser.hpp"
 
 namespace {
 
@@ -45,10 +46,29 @@ int runLex(const std::string& path) {
     return errors == 0 ? 0 : 1;
 }
 
+int runParse(const std::string& path) {
+    std::string source;
+    if (!readFile(path, source)) return 1;
+
+    Lexer lexer(source, path);
+    std::vector<Token> tokens = lexer.tokenizeAll();
+    int errors = reportLexerErrors(tokens);
+
+    Parser parser(tokens, path);
+    auto program = parser.parseProgram();
+    for (const Diagnostic& d : parser.diagnostics()) {
+        std::cerr << d.location << ": syntax error: " << d.message << "\n";
+    }
+
+    printAST(*program, std::cout);
+    return (errors == 0 && parser.diagnostics().empty()) ? 0 : 1;
+}
+
 void printUsage(std::ostream& os) {
     os << "usage: bminor <command> <file.bminor>\n"
        << "commands:\n"
-       << "  lex       print the token stream\n";
+       << "  lex       print the token stream\n"
+       << "  parse     print the abstract syntax tree\n";
 }
 
 } // namespace
@@ -61,6 +81,7 @@ int main(int argc, char* argv[]) {
 
     std::string command = argv[1];
     if (command == "lex") return runLex(argv[2]);
+    if (command == "parse") return runParse(argv[2]);
 
     printUsage(std::cerr);
     return 1;
