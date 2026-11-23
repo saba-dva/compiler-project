@@ -35,6 +35,14 @@ private:
 
     Token scanIdentifier(std::uint32_t line, std::uint32_t column, std::size_t begin);
     Token scanNumber(std::uint32_t line, std::uint32_t column, std::size_t begin);
+    Token scanString(std::uint32_t line, std::uint32_t column, std::size_t begin);
+    Token scanCharLiteral(std::uint32_t line, std::uint32_t column, std::size_t begin);
+
+    // Handles '/': division operator, line comment, or block comment.
+    Token scanSlash(std::uint32_t line, std::uint32_t column, std::size_t begin);
+
+    // Consumes an escape sequence after its backslash; false if malformed.
+    bool consumeEscapeSequence(std::string& error);
 
     void skipWhitespace();
 

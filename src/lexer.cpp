@@ -108,8 +108,7 @@ Token Lexer::next() {
             advance();
             return makeToken(TokenType::Star, startLine, startColumn, begin);
         case '/':
-            advance();
-            return makeToken(TokenType::Slash, startLine, startColumn, begin);
+            return scanSlash(startLine, startColumn, begin);
         case '%':
             advance();
             return makeToken(TokenType::Percent, startLine, startColumn, begin);
@@ -150,6 +149,11 @@ Token Lexer::next() {
         case '{': advance(); return makeToken(TokenType::LeftBrace, startLine, startColumn, begin);
         case '}': advance(); return makeToken(TokenType::RightBrace, startLine, startColumn, begin);
 
+        case '"':
+            return scanString(startLine, startColumn, begin);
+        case '\'':
+            return scanCharLiteral(startLine, startColumn, begin);
+
         default:
             break;
     }
@@ -183,6 +187,103 @@ Token Lexer::scanNumber(std::uint32_t line, std::uint32_t column, std::size_t be
         while (isDecimalDigit(peek())) advance();
     }
     return makeToken(TokenType::IntegerLiteral, line, column, begin);
+}
+
+bool Lexer::consumeEscapeSequence(std::string& error) {
+    if (atEnd() || peek() == '\n') {
+        error = "unterminated escape sequence";
+        return false;
+    }
+    char c = advance();
+    switch (c) {
+        case 'n': case 't': case 'r': case '\\':
+        case '"': case '\'': case '0':
+            return true;
+        case 'x': {
+            if (!isHexDigit(peek()) || !isHexDigit(peek(1))) {
+                error = "\\x escape must be followed by two hexadecimal digits";
+                return false;
+            }
+            advance();
+            advance();
+            return true;
+        }
+        default:
+            error = "unknown escape sequence '\\" + std::string(1, c) + "'";
+            return false;
+    }
+}
+
+Token Lexer::scanString(std::uint32_t line, std::uint32_t column, std::size_t begin) {
+    advance(); // opening quote
+    while (true) {
+        if (atEnd() || peek() == '\n') {
+            // Unterminated: report it and resume scanning at the next line.
+            return makeInvalid(line, column, begin, "unterminated string literal");
+        }
+        char c = peek();
+        if (c == '"') {
+            advance();
+            return makeToken(TokenType::StringLiteral, line, column, begin);
+        }
+        if (c == '\\') {
+            advance();
+            std::string error;
+            if (!consumeEscapeSequence(error)) {
+                return makeInvalid(line, column, begin, error);
+            }
+        } else {
+            advance();
+        }
+    }
+}
+
+Token Lexer::scanCharLiteral(std::uint32_t line, std::uint32_t column, std::size_t begin) {
+    advance(); // opening quote
+    if (atEnd() || peek() == '\n') {
+        return makeInvalid(line, column, begin, "unterminated character literal");
+    }
+    if (peek() == '\\') {
+        advance();
+        std::string error;
+        if (!consumeEscapeSequence(error)) {
+            return makeInvalid(line, column, begin, error);
+        }
+    } else {
+        advance();
+    }
+    if (peek() != '\'') {
+        return makeInvalid(line, column, begin, "character literal must contain exactly one character");
+    }
+    advance(); // closing quote
+    return makeToken(TokenType::CharLiteral, line, column, begin);
+}
+
+Token Lexer::scanSlash(std::uint32_t line, std::uint32_t column, std::size_t begin) {
+    advance(); // '/'
+
+    if (peek() == '/') {
+        // Line comment: everything up to (not including) the newline.
+        while (!atEnd() && peek() != '\n') advance();
+        return makeToken(TokenType::Comment, line, column, begin);
+    }
+
+    if (peek() == '*') {
+        advance(); // '*'
+        while (true) {
+            if (atEnd()) {
+                return makeInvalid(line, column, begin, "unterminated block comment");
+            }
+            if (peek() == '*' && peek(1) == '/') {
+                advance(); // '*'
+                advance(); // '/'
+                return makeToken(TokenType::Comment, line, column, begin);
+            }
+            advance();
+        }
+    }
+
+    return makeToken(TokenType::Slash, line, column, begin);
 }
 
 } // namespace bminor
