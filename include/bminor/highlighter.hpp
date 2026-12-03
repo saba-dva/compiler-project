@@ -38,6 +38,10 @@ public:
     // each token.
     std::string toANSI(const std::string& source) const;
 
+    // Standalone HTML page: a <pre> block with classed <span> tokens and an
+    // embedded stylesheet; no JavaScript.
+    std::string toHTML(const std::string& source) const;
+
     // Re-categorizes an identifier token at the given location; used by the
     // AST refinement pass.
     void markName(const SourceLocation& location, HighlightCategory category);

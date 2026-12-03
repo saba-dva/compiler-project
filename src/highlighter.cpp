@@ -1,5 +1,6 @@
 #include "bminor/highlighter.hpp"
 
+#include <sstream>
 #include <utility>
 
 namespace bminor {
@@ -49,6 +50,39 @@ const char* ansiEscape(HighlightCategory category) {
         case HighlightCategory::Plain:          return "\x1b[0m";
     }
     return "\x1b[0m";
+}
+
+const char* cssClass(HighlightCategory category) {
+    switch (category) {
+        case HighlightCategory::Keyword:        return "kw";
+        case HighlightCategory::BuiltinType:    return "type";
+        case HighlightCategory::IntegerLiteral: return "int";
+        case HighlightCategory::StringLiteral:  return "str";
+        case HighlightCategory::CharLiteral:    return "chr";
+        case HighlightCategory::BoolLiteral:    return "kw";
+        case HighlightCategory::Comment:        return "com";
+        case HighlightCategory::Operator:       return "op";
+        case HighlightCategory::Punctuation:    return "punct";
+        case HighlightCategory::FunctionName:   return "func";
+        case HighlightCategory::VariableName:   return "var";
+        case HighlightCategory::Invalid:        return "err";
+        case HighlightCategory::Plain:          return "";
+    }
+    return "";
+}
+
+std::string escapeHTML(const std::string& text) {
+    std::string out;
+    out.reserve(text.size());
+    for (char c : text) {
+        switch (c) {
+            case '&':  out += "&amp;";  break;
+            case '<':  out += "&lt;";   break;
+            case '>':  out += "&gt;";   break;
+            default:   out += c;        break;
+        }
+    }
+    return out;
 }
 
 } // namespace
@@ -130,6 +164,54 @@ std::string Highlighter::toANSI(const std::string& source) const {
     }
     out.append(source, cursor, std::string::npos);
     return out;
+}
+
+std::string Highlighter::toHTML(const std::string& source) const {
+    std::ostringstream out;
+    out << "<!DOCTYPE html>\n"
+        << "<html lang=\"en\">\n"
+        << "<head>\n"
+        << "<meta charset=\"utf-8\">\n"
+        << "<title>B-Minor source</title>\n"
+        << "<style>\n"
+        << "body { background: #1e1e1e; margin: 2em; }\n"
+        << "pre.bminor {\n"
+        << "  color: #d4d4d4; background: #1e1e1e;\n"
+        << "  font-family: Menlo, Consolas, monospace; font-size: 14px;\n"
+        << "  line-height: 1.5; border: 1px solid #333; border-radius: 6px;\n"
+        << "  padding: 1em; overflow-x: auto;\n"
+        << "}\n"
+        << ".kw    { color: #c586c0; }\n"
+        << ".type  { color: #4ec9b0; }\n"
+        << ".int   { color: #b5cea8; }\n"
+        << ".str   { color: #ce9178; }\n"
+        << ".chr   { color: #ce9178; }\n"
+        << ".com   { color: #6a9955; font-style: italic; }\n"
+        << ".op    { color: #d4d4d4; }\n"
+        << ".punct { color: #d4d4d4; }\n"
+        << ".func  { color: #dcdcaa; }\n"
+        << ".var   { color: #9cdcfe; }\n"
+        << ".err   { color: #f44747; background: #5a1d1d; }\n"
+        << "</style>\n"
+        << "</head>\n"
+        << "<body>\n"
+        << "<pre class=\"bminor\">";
+
+    std::size_t cursor = 0;
+    for (std::size_t i = 0; i < tokens_.size(); ++i) {
+        const Token& token = tokens_[i];
+        if (token.type == TokenType::EndOfFile) break;
+        out << escapeHTML(source.substr(cursor, token.offset - cursor));
+        const char* css = cssClass(categories_[i]);
+        if (css[0] != '\0') out << "<span class=\"" << css << "\">";
+        out << escapeHTML(token.lexeme);
+        if (css[0] != '\0') out << "</span>";
+        cursor = token.offset + token.lexeme.size();
+    }
+    out << escapeHTML(source.substr(cursor));
+
+    out << "</pre>\n</body>\n</html>\n";
+    return out.str();
 }
 
 } // namespace bminor

@@ -35,7 +35,17 @@ cmake --build build
 ## Usage
 
 ```sh
-build/bminor <command> <file.bminor>
+build/bminor lex file.bminor                    # token stream
+build/bminor parse file.bminor                  # abstract syntax tree
+build/bminor highlight --ansi file.bminor       # ANSI-highlighted source
+build/bminor highlight --html file.bminor out.html
+```
+
+## Tests
+
+```sh
+tests/run_lexer_tests.sh
+tests/run_parser_tests.sh
 ```
 
 ## License

@@ -66,7 +66,8 @@ int runParse(const std::string& path) {
 }
 
 // Runs the pipeline up to the AST and highlights the original source.
-int runHighlight(const std::string& path) {
+int runHighlight(const std::string& path, const std::string& format,
+                 const std::string& outputPath) {
     std::string source;
     if (!readFile(path, source)) return 1;
 
@@ -81,16 +82,34 @@ int runHighlight(const std::string& path) {
     }
 
     Highlighter highlighter(tokens, program.get());
-    std::cout << highlighter.toANSI(source);
+
+    if (format == "--html") {
+        std::string html = highlighter.toHTML(source);
+        std::ofstream file;
+        if (!outputPath.empty()) {
+            file.open(outputPath, std::ios::binary);
+            if (!file) {
+                std::cerr << "error: cannot write '" << outputPath << "'\n";
+                return 1;
+            }
+            file << html;
+        } else {
+            std::cout << html;
+        }
+    } else {
+        std::cout << highlighter.toANSI(source);
+    }
+
     return (errors == 0 && parser.diagnostics().empty()) ? 0 : 1;
 }
 
 void printUsage(std::ostream& os) {
     os << "usage: bminor <command> ...\n"
        << "commands:\n"
-       << "  bminor lex <file.bminor>            print the token stream\n"
-       << "  bminor parse <file.bminor>          print the abstract syntax tree\n"
-       << "  bminor highlight <file.bminor>      print ANSI-highlighted source\n";
+       << "  bminor lex <file.bminor>                 print the token stream\n"
+       << "  bminor parse <file.bminor>               print the abstract syntax tree\n"
+       << "  bminor highlight --ansi <file.bminor>    print ANSI-highlighted source\n"
+       << "  bminor highlight --html <file.bminor> [out.html]\n";
 }
 
 } // namespace
@@ -104,7 +123,14 @@ int main(int argc, char* argv[]) {
     std::string command = argv[1];
     if (command == "lex" && argc == 3) return runLex(argv[2]);
     if (command == "parse" && argc == 3) return runParse(argv[2]);
-    if (command == "highlight" && argc == 3) return runHighlight(argv[2]);
+    if (command == "highlight" && argc >= 4) {
+        std::string format = argv[2];
+        if (format != "--ansi" && format != "--html") {
+            printUsage(std::cerr);
+            return 1;
+        }
+        return runHighlight(argv[3], format, argc >= 5 ? argv[4] : "");
+    }
 
     printUsage(std::cerr);
     return 1;
